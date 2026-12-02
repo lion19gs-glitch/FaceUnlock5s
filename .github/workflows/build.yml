@@ -16,7 +16,13 @@ jobs:
       - name: Araçları kur
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential git curl unzip xz-utils zstd perl python3 dpkg-dev ldid
+          sudo apt-get install -y build-essential git curl unzip xz-utils zstd perl python3 dpkg-dev libplist-dev libssl-dev
+
+          # ldid binary kurulumu (x86_64 Linux)
+          curl -fsSL -o /tmp/ldid_linux_x86_64 "https://github.com/ProcursusTeam/ldid/releases/latest/download/ldid_linux_x86_64" || \
+          curl -fsSL -o /tmp/ldid_linux_x86_64 "https://github.com/theos/ldid/releases/latest/download/ldid-linux-x86_64"
+          sudo install -m 0755 /tmp/ldid_linux_x86_64 /usr/local/bin/ldid
+          which ldid
 
       - name: Theos, Toolchain ve SDK'ları kur
         run: |
@@ -25,7 +31,6 @@ jobs:
           mkdir -p "$THEOS/sdks"
           cp -R "$HOME"/theos-sdks/*.sdk "$THEOS/sdks/" 2>/dev/null || true
 
-          # Linux için iOS toolchain yoksa Theos'un kendi kurulum betiğini çalıştır
           if [ ! -d "$THEOS/toolchain/linux/iphone" ]; then
             bash -c "$(curl -fsSL https://raw.githubusercontent.com/theos/theos/master/bin/install-theos)" || true
           fi

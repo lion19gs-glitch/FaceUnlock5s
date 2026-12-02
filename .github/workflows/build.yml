@@ -13,22 +13,13 @@ jobs:
       - name: Repoyu çek
         uses: actions/checkout@v4
 
-      - name: Gerekli Linux paketlerini kur
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y fakeroot git perl clang make dpkg-dev curl unzip
-
       - name: Theos, Linux Toolchain ve SDK'ları kur
         run: |
-          git clone --recursive --depth=1 https://github.com/theos/theos.git "$THEOS"
-          
-          # Linux için iOS Toolchain (clang/ld64/ldid) kurulumu
-          mkdir -p "$THEOS/toolchain/linux/iphone"
-          curl -sL https://github.com | tar --lzma -x -C "$THEOS/toolchain/linux/iphone"
+          bash -c "$(curl -fsSL https://githubusercontent.com)"
           
           # Patched SDK'ları indir (iOS 12.4 dahil)
-          git clone --depth=1 https://github.com/theos/sdks.git "$HOME/theos-sdks"
-          mkdir -p "$THEOS/sdks"
+          git clone --depth=1 https://github.com "$HOME/theos-sdks"
+          rm -rf "$THEOS/sdks"/*
           cp -R "$HOME"/theos-sdks/*.sdk "$THEOS/sdks/"
           ls -la "$THEOS/sdks"
 

@@ -6,26 +6,34 @@ on:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     env:
-      THEOS: /Users/runner/theos
+      THEOS: /home/runner/theos
     steps:
       - name: Repoyu çek
         uses: actions/checkout@v4
 
-      - name: Araçları kur
-        run: brew install ldid dpkg make
+      - name: Gerekli Linux paketlerini kur
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fakeroot git perl clang make dpkg-dev curl unzip
 
-      - name: Theos ve SDK'ları kur
+      - name: Theos, Linux Toolchain ve SDK'ları kur
         run: |
           git clone --recursive --depth=1 https://github.com/theos/theos.git "$THEOS"
+          
+          # Linux için iOS Toolchain (clang/ld64/ldid) kurulumu
+          mkdir -p "$THEOS/toolchain/linux/iphone"
+          curl -sL https://github.com | tar --lzma -x -C "$THEOS/toolchain/linux/iphone"
+          
+          # Patched SDK'ları indir (iOS 12.4 dahil)
           git clone --depth=1 https://github.com/theos/sdks.git "$HOME/theos-sdks"
           mkdir -p "$THEOS/sdks"
-          cp -R "$HOME"/theos-sdks/*.sdk "$THEOS/sdks/" 2>/dev/null || true
+          cp -R "$HOME"/theos-sdks/*.sdk "$THEOS/sdks/"
           ls -la "$THEOS/sdks"
 
       - name: Derle ve paketle
-        run: gmake package FINALPACKAGE=1
+        run: make package FINALPACKAGE=1
 
       - name: .deb çıktısını yükle
         uses: actions/upload-artifact@v4

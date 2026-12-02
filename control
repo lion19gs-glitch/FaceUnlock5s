@@ -1,0 +1,9 @@
+Package: com.faceunlock5s.tweak
+Name: FaceUnlock 5s
+Depends: mobilesubstrate, preferenceloader
+Version: 0.1.0
+Architecture: iphoneos-arm
+Description: Front-camera face unlock for iOS 12 (2D, convenience only)
+Maintainer: you
+Author: you
+Section: Tweaks

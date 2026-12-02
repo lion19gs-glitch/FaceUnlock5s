@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>title</key>
+	<string>Yüz ile Kilit Açma</string>
+	<key>items</key>
+	<array>
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Genel</string>
+			<key>footerText</key><string>Bu gerçek Face ID değildir. 5s'te derinlik sensörü yok; sadece ön kamera kullanılır ve yüzünün fotoğrafıyla kandırılabilir. Kolaylık içindir, güvenlik için değildir.</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSwitchCell</string>
+			<key>defaults</key><string>com.faceunlock5s.prefs</string>
+			<key>key</key><string>enabled</string>
+			<key>default</key><true/>
+			<key>label</key><string>iPhone Kilidini Aç</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSwitchCell</string>
+			<key>defaults</key><string>com.faceunlock5s.prefs</string>
+			<key>key</key><string>haptic</string>
+			<key>default</key><true/>
+			<key>label</key><string>Açılınca Titret</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSwitchCell</string>
+			<key>defaults</key><string>com.faceunlock5s.prefs</string>
+			<key>key</key><string>debug</string>
+			<key>default</key><false/>
+			<key>label</key><string>Hata Ayıklama Günlüğü</string>
+		</dict>
+
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Hassasiyet</string>
+			<key>footerText</key><string>Düşük değer = daha sıkı eşleşme (daha güvenli ama bazen tanımaz). Günlüğü açıp uzaklık değerlerine bakarak ayarla.</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSliderCell</string>
+			<key>defaults</key><string>com.faceunlock5s.prefs</string>
+			<key>key</key><string>threshold</string>
+			<key>default</key><real>0.2</real>
+			<key>min</key><real>0.05</real>
+			<key>max</key><real>0.5</real>
+			<key>showValue</key><true/>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Tarama Süresi (sn)</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSliderCell</string>
+			<key>defaults</key><string>com.faceunlock5s.prefs</string>
+			<key>key</key><string>timeout</string>
+			<key>default</key><real>4</real>
+			<key>min</key><real>2</real>
+			<key>max</key><real>10</real>
+			<key>showValue</key><true/>
+		</dict>
+
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Kurulum</string>
+			<key>footerText</key><string>Şifre, SpringBoard'daki bir pencerede sorulur ve Keychain'e kaydedilir (yalnızca bu cihazda, ilk açılıştan sonra erişilebilir).</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSButtonCell</string>
+			<key>label</key><string>Yüzü Kaydet</string>
+			<key>action</key><string>enrollFace</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSButtonCell</string>
+			<key>label</key><string>Şifreyi Ayarla</string>
+			<key>action</key><string>setPasscode</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSButtonCell</string>
+			<key>label</key><string>Yüzü ve Şifreyi Sil</string>
+			<key>action</key><string>clearData</string>
+			<key>isDestructive</key><true/>
+		</dict>
+	</array>
+</dict>
+</plist>

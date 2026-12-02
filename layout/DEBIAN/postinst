@@ -1,0 +1,10 @@
+#!/bin/sh
+# SpringBoard'a kamera izni ver (TCC). sqlite3 yoksa sessizce atlar.
+DB=/var/mobile/Library/TCC/TCC.db
+if [ -f "$DB" ] && command -v sqlite3 >/dev/null 2>&1; then
+  sqlite3 "$DB" "INSERT OR REPLACE INTO access (service, client, client_type, allowed, prompt_count) VALUES ('kTCCServiceCamera','com.apple.springboard',0,1,1);" 2>/dev/null || true
+  killall -9 tccd 2>/dev/null || true
+fi
+mkdir -p /var/mobile/Library/FaceUnlock5s
+chown mobile:mobile /var/mobile/Library/FaceUnlock5s 2>/dev/null || true
+exit 0

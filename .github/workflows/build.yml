@@ -13,15 +13,22 @@ jobs:
       - name: Repoyu çek
         uses: actions/checkout@v4
 
-      - name: Theos, Linux Toolchain ve SDK'ları kur
+      - name: Araçları kur
         run: |
-          bash -c "$(curl -fsSL https://githubusercontent.com)"
-          
-          # Patched SDK'ları indir (iOS 12.4 dahil)
-          git clone --depth=1 https://github.com "$HOME/theos-sdks"
-          rm -rf "$THEOS/sdks"/*
-          cp -R "$HOME"/theos-sdks/*.sdk "$THEOS/sdks/"
-          ls -la "$THEOS/sdks"
+          sudo apt-get update
+          sudo apt-get install -y build-essential git curl unzip xz-utils zstd perl python3 dpkg-dev ldid
+
+      - name: Theos, Toolchain ve SDK'ları kur
+        run: |
+          git clone --recursive --depth=1 https://github.com/theos/theos.git "$THEOS"
+          git clone --depth=1 https://github.com/theos/sdks.git "$HOME/theos-sdks"
+          mkdir -p "$THEOS/sdks"
+          cp -R "$HOME"/theos-sdks/*.sdk "$THEOS/sdks/" 2>/dev/null || true
+
+          # Linux için iOS toolchain yoksa Theos'un kendi kurulum betiğini çalıştır
+          if [ ! -d "$THEOS/toolchain/linux/iphone" ]; then
+            bash -c "$(curl -fsSL https://raw.githubusercontent.com/theos/theos/master/bin/install-theos)" || true
+          fi
 
       - name: Derle ve paketle
         run: make package FINALPACKAGE=1

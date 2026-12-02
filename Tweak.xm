@@ -118,7 +118,7 @@ static void FUInitMap(void) {
 }
 
 static NSData *FUFeature(CGImageRef img) {
-	uint8_t *px = calloc(FU_SZ * FU_SZ, 1);
+	uint8_t *px = (uint8_t *)calloc(FU_SZ * FU_SZ, 1);
 	CGColorSpaceRef cs = CGColorSpaceCreateDeviceGray();
 	CGContextRef c = CGBitmapContextCreate(px, FU_SZ, FU_SZ, 8, FU_SZ, cs, kCGImageAlphaNone);
 	CGContextSetInterpolationQuality(c, kCGInterpolationMedium);

@@ -47,6 +47,26 @@ static double FUDouble(NSString *key, double def) {
 }
 #define FULog(...) do { if (FUBool(@"debug", NO)) NSLog(@"[FaceUnlock] " __VA_ARGS__); } while (0)
 
+// Filza'dan okunabilir kayıt: /var/mobile/Library/FaceUnlock5s/log.txt
+static void FUTrace(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
+static void FUTrace(NSString *fmt, ...) {
+	va_list ap; va_start(ap, fmt);
+	NSString *m = [[NSString alloc] initWithFormat:fmt arguments:ap];
+	va_end(ap);
+	static NSDateFormatter *df; static dispatch_once_t once;
+	dispatch_once(&once, ^{ df = [NSDateFormatter new]; df.dateFormat = @"HH:mm:ss.SSS"; });
+	NSString *line = [NSString stringWithFormat:@"%@ %@\n", [df stringFromDate:[NSDate date]], m];
+	NSString *path = @"/var/mobile/Library/FaceUnlock5s/log.txt";
+	[[NSFileManager defaultManager] createDirectoryAtPath:@"/var/mobile/Library/FaceUnlock5s" withIntermediateDirectories:YES attributes:nil error:nil];
+	NSDictionary *at = [[NSFileManager defaultManager] attributesOfItemAtPath:path error:nil];
+	if ([at fileSize] > 60000) [[NSFileManager defaultManager] removeItemAtPath:path error:nil];
+	if (![[NSFileManager defaultManager] fileExistsAtPath:path]) [[NSFileManager defaultManager] createFileAtPath:path contents:nil attributes:nil];
+	NSFileHandle *h = [NSFileHandle fileHandleForWritingAtPath:path];
+	[h seekToEndOfFile];
+	[h writeData:[line dataUsingEncoding:NSUTF8StringEncoding]];
+	[h closeFile];
+}
+
 // ---------- Keychain ----------
 static NSMutableDictionary *FUKCQuery(void) {
 	return [@{ (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
@@ -118,7 +138,7 @@ static void FUInitMap(void) {
 }
 
 static NSData *FUFeature(CGImageRef img) {
-	uint8_t *px = (uint8_t *)calloc(FU_SZ * FU_SZ, 1);
+	uint8_t *px = calloc(FU_SZ * FU_SZ, 1);
 	CGColorSpaceRef cs = CGColorSpaceCreateDeviceGray();
 	CGContextRef c = CGBitmapContextCreate(px, FU_SZ, FU_SZ, 8, FU_SZ, cs, kCGImageAlphaNone);
 	CGContextSetInterpolationQuality(c, kCGInterpolationMedium);
@@ -180,7 +200,7 @@ static float FUDist(NSData *a, NSData *b) {
 // ---------- Kilit açma ----------
 static void FUUnlock(void) {
 	NSString *pc = FUKCGet();
-	if (!pc.length) { FULog(@"şifre yok"); return; }
+	if (!pc.length) { FUTrace(@"unlock: sifre yok"); return; }
 	SBLockScreenManager *m = [objc_getClass("SBLockScreenManager") sharedInstance];
 	if (![m isUILocked]) return;
 
@@ -191,6 +211,7 @@ static void FUUnlock(void) {
 	} else if ([m respondsToSelector:@selector(_attemptUnlockWithPasscode:mesa:finishUIUnlock:completion:)]) {
 		[m _attemptUnlockWithPasscode:pc mesa:NO finishUIUnlock:YES completion:nil];
 	} else {
+		FUTrace(@"unlock: bilinen metot yok");
 		// iOS 12.5.8'deki gerçek imzayı bulmak için günlüğe aday metotları yaz.
 		unsigned int n = 0;
 		Method *ms = class_copyMethodList([m class], &n);
@@ -203,6 +224,16 @@ static void FUUnlock(void) {
 }
 
 // ---------- Tarayıcı ----------
+static NSString *FUAuthName(AVAuthorizationStatus st) {
+	switch (st) {
+		case AVAuthorizationStatusNotDetermined: return @"sorulmadi";
+		case AVAuthorizationStatusRestricted: return @"kisitli";
+		case AVAuthorizationStatusDenied: return @"reddedildi";
+		case AVAuthorizationStatusAuthorized: return @"izinli";
+	}
+	return @"?";
+}
+
 typedef NS_ENUM(NSInteger, FUMode) { FUModeIdle, FUModeScan, FUModeEnroll };
 
 @interface FUScanner : NSObject <AVCaptureVideoDataOutputSampleBufferDelegate>
@@ -212,6 +243,9 @@ typedef NS_ENUM(NSInteger, FUMode) { FUModeIdle, FUModeScan, FUModeEnroll };
 @property (nonatomic, assign) FUMode mode;
 @property (nonatomic, assign) NSTimeInterval lastFrame;
 @property (nonatomic, assign) NSInteger hits;
+@property (nonatomic, assign) NSInteger frames;
+@property (nonatomic, assign) NSInteger faces;
+@property (nonatomic, assign) float minDist;
 @property (nonatomic, assign) NSUInteger token;
 @property (nonatomic, strong) NSMutableArray<NSData *> *samples;
 @property (nonatomic, strong) NSArray<NSData *> *enrolled;
@@ -247,14 +281,23 @@ typedef NS_ENUM(NSInteger, FUMode) { FUModeIdle, FUModeScan, FUModeEnroll };
 		AVAuthorizationStatus st = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeVideo];
 		if (st == AVAuthorizationStatusDenied || st == AVAuthorizationStatusRestricted) {
 			NSLog(@"[FaceUnlock] kamera izni yok (TCC). postinst'i kontrol et.");
+			if (mode == FUModeEnroll) FUShowAlert(@"Kamera izni yok", [NSString stringWithFormat:@"SpringBoard kamera izni: %@", FUAuthName(st)], NO, nil);
 			return;
 		}
 		AVCaptureDevice *dev = [self frontCamera];
-		if (!dev) { NSLog(@"[FaceUnlock] ön kamera bulunamadı"); return; }
+		if (!dev) {
+			NSLog(@"[FaceUnlock] ön kamera bulunamadı");
+			if (mode == FUModeEnroll) FUShowAlert(@"Hata", @"Ön kamera bulunamadı.", NO, nil);
+			return;
+		}
 
 		NSError *err = nil;
 		AVCaptureDeviceInput *in = [AVCaptureDeviceInput deviceInputWithDevice:dev error:&err];
-		if (!in) { NSLog(@"[FaceUnlock] input hatası: %@", err); return; }
+		if (!in) {
+			NSLog(@"[FaceUnlock] input hatası: %@", err);
+			if (mode == FUModeEnroll) FUShowAlert(@"Kamera açılamadı", err.localizedDescription ?: @"bilinmeyen hata", NO, nil);
+			return;
+		}
 
 		AVCaptureSession *s = [AVCaptureSession new];
 		s.sessionPreset = AVCaptureSessionPreset640x480;
@@ -271,6 +314,9 @@ typedef NS_ENUM(NSInteger, FUMode) { FUModeIdle, FUModeScan, FUModeEnroll };
 		if (c.isVideoMirroringSupported) c.videoMirrored = YES;
 
 		self.hits = 0;
+		self.frames = 0;
+		self.faces = 0;
+		self.minDist = 99;
 		self.lastFrame = 0;
 		self.samples = [NSMutableArray array];
 		if (mode == FUModeScan) {
@@ -281,12 +327,22 @@ typedef NS_ENUM(NSInteger, FUMode) { FUModeIdle, FUModeScan, FUModeEnroll };
 		self.mode = mode;
 		NSUInteger tok = ++self.token;
 		[s startRunning];
+		FUTrace(@"kamera basladi mod=%ld", (long)mode);
 
 		double limit = (mode == FUModeEnroll) ? 20.0 : FUDouble(@"timeout", 4.0);
 		dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(limit * NSEC_PER_SEC)), self.q, ^{
 			if (self.token == tok && self.mode != FUModeIdle) {
 				FULog(@"zaman aşımı");
+				FUMode was = self.mode;
+				NSInteger fr = self.frames, fa = self.faces, sm = (NSInteger)self.samples.count;
+				AVAuthorizationStatus a = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeVideo];
 				[self stopLocked];
+				FUTrace(@"zaman asimi mod=%ld kare=%ld yuz=%ld enKucukUzaklik=%.3f esik=%.3f", (long)was, (long)fr, (long)fa, self.minDist, (float)FUDouble(@"threshold", 0.2));
+				if (was == FUModeEnroll) {
+					FUShowAlert(@"Kayıt tamamlanamadı",
+						[NSString stringWithFormat:@"Kamera karesi: %ld\nYüz bulunan kare: %ld\nKaydedilen örnek: %ld/%d\nKamera izni: %@\n\nKare 0 ise kamera izni sorunu; kare var yüz 0 ise yüzünü daha yakın ve aydınlıkta tut.",
+							(long)fr, (long)fa, (long)sm, FU_ENROLL_SAMPLES, FUAuthName(a)], NO, nil);
+				}
 			}
 		});
 	});
@@ -302,6 +358,7 @@ typedef NS_ENUM(NSInteger, FUMode) { FUModeIdle, FUModeScan, FUModeEnroll };
 - (void)captureOutput:(AVCaptureOutput *)o didOutputSampleBuffer:(CMSampleBufferRef)sb fromConnection:(AVCaptureConnection *)conn {
 	FUMode mode = self.mode;
 	if (mode == FUModeIdle) return;
+	self.frames++;
 
 	NSTimeInterval now = CACurrentMediaTime();
 	if (now - self.lastFrame < (mode == FUModeEnroll ? 0.3 : 0.2)) return;
@@ -319,6 +376,7 @@ typedef NS_ENUM(NSInteger, FUMode) { FUModeIdle, FUModeScan, FUModeEnroll };
 		if (!best || f.boundingBox.size.width > best.boundingBox.size.width) best = f;
 	}
 	if (!best || best.boundingBox.size.width < 0.25) { self.hits = 0; return; }
+	self.faces++;
 
 	size_t w = CVPixelBufferGetWidth(pb), ht = CVPixelBufferGetHeight(pb);
 	CIImage *ci = [CIImage imageWithCVPixelBuffer:pb];
@@ -353,9 +411,11 @@ typedef NS_ENUM(NSInteger, FUMode) { FUModeIdle, FUModeScan, FUModeEnroll };
 	float d = k ? sum / k : 99;
 	float thr = (float)FUDouble(@"threshold", 0.2);
 	FULog(@"uzaklık=%.3f eşik=%.3f", d, thr);
+	if (d < self.minDist) self.minDist = d;
 
 	if (d < thr) self.hits++; else self.hits = 0;
 	if (self.hits >= 2) {
+		FUTrace(@"eslesti uzaklik=%.3f esik=%.3f -> kilit aciliyor", d, thr);
 		[self stopLocked];
 		dispatch_async(dispatch_get_main_queue(), ^{ FUUnlock(); });
 	}
@@ -364,11 +424,11 @@ typedef NS_ENUM(NSInteger, FUMode) { FUModeIdle, FUModeScan, FUModeEnroll };
 
 // ---------- Tetikleyiciler ----------
 static void FUMaybeScan(void) {
-	if (!FUBool(@"enabled", YES)) return;
+	if (!FUBool(@"enabled", YES)) { FUTrace(@"atlandi: kapali"); return; }
 	SBLockScreenManager *m = [objc_getClass("SBLockScreenManager") sharedInstance];
-	if (![m isUILocked]) return;
-	if (![[NSFileManager defaultManager] fileExistsAtPath:FU_FACES]) return;
-	if (!FUKCGet().length) return;
+	if (![m isUILocked]) { FUTrace(@"atlandi: kilitli degil"); return; }
+	if (![[NSFileManager defaultManager] fileExistsAtPath:FU_FACES]) { FUTrace(@"atlandi: kayitli yuz yok"); return; }
+	if (!FUKCGet().length) { FUTrace(@"atlandi: sifre yok/okunamadi"); return; }
 	[[FUScanner shared] start:FUModeScan];
 }
 
@@ -382,6 +442,7 @@ static void FUMaybeScan(void) {
 		notify_register_dispatch("com.apple.springboard.hasBlankedScreen", &t1, main, ^(int t) {
 			uint64_t st = 0;
 			notify_get_state(t, &st);
+			FUTrace(@"ekran durumu=%llu (0=acik)", st);
 			if (st == 0) {
 				dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), main, ^{ FUMaybeScan(); });
 			} else {

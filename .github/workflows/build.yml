@@ -7,49 +7,12 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      THEOS: /home/runner/theos
     steps:
       - name: Repoyu çek
         uses: actions/checkout@v4
 
-      - name: Araçları kur
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential git curl unzip xz-utils zstd perl python3 dpkg-dev libplist-dev libssl-dev
-
-          curl -fsSL -o /tmp/ldid_linux_x86_64 "https://github.com/ProcursusTeam/ldid/releases/latest/download/ldid_linux_x86_64" || \
-          curl -fsSL -o /tmp/ldid_linux_x86_64 "https://github.com/theos/ldid/releases/latest/download/ldid-linux-x86_64"
-          sudo install -m 0755 /tmp/ldid_linux_x86_64 /usr/local/bin/ldid
-
-      - name: Theos, Toolchain ve SDK'ları kur
-        run: |
-          git clone --recursive --depth=1 https://github.com/theos/theos.git "$THEOS"
-          git clone --depth=1 https://github.com/theos/sdks.git "$HOME/theos-sdks"
-          mkdir -p "$THEOS/sdks" "$THEOS/toolchain/linux/iphone"
-          cp -R "$HOME"/theos-sdks/*.sdk "$THEOS/sdks/" 2>/dev/null || true
-
-          # Linux iOS toolchain indirme (Theos release varlıkları)
-          TC_URL=$(curl -fsSL https://api.github.com/repos/theos/toolchain/releases/latest | grep -Eo "https://[^\"]*linux[^\"]*(x86_64|amd64)[^\"]*\.(tar\.(xz|gz|zst)|zip)" | head -n 1)
-          echo "Toolchain URL: $TC_URL"
-          curl -fsSL -o /tmp/toolchain.pkg "$TC_URL"
-          case "$TC_URL" in
-            *.tar.xz) tar -xf /tmp/toolchain.pkg -C "$THEOS/toolchain/linux/iphone" --strip-components=1 2>/dev/null || tar -xf /tmp/toolchain.pkg -C "$THEOS/toolchain/linux/iphone" ;;
-            *.tar.gz) tar -xzf /tmp/toolchain.pkg -C "$THEOS/toolchain/linux/iphone" --strip-components=1 2>/dev/null || tar -xzf /tmp/toolchain.pkg -C "$THEOS/toolchain/linux/iphone" ;;
-            *.tar.zst) tar --zstd -xf /tmp/toolchain.pkg -C "$THEOS/toolchain/linux/iphone" --strip-components=1 2>/dev/null || tar --zstd -xf /tmp/toolchain.pkg -C "$THEOS/toolchain/linux/iphone" ;;
-            *.zip) unzip -q /tmp/toolchain.pkg -d "$THEOS/toolchain/linux/iphone" ;;
-          esac
-
-          # clang yolu farklı bir alt klasördeyse doğrudan bağla
-          CLANG_BIN=$(find "$THEOS/toolchain/linux/iphone" -name "clang" -type f | head -n 1)
-          if [ -n "$CLANG_BIN" ]; then
-            TC_ROOT=$(dirname "$(dirname "$CLANG_BIN")")
-            if [ "$TC_ROOT" != "$THEOS/toolchain/linux/iphone" ]; then
-              rm -rf "$THEOS/toolchain/linux/iphone"
-              ln -s "$TC_ROOT" "$THEOS/toolchain/linux/iphone"
-            fi
-          fi
-          ls -la "$THEOS/toolchain/linux/iphone/bin" || true
+      - name: Theos kur
+        uses: Randomblock1/theos-action@v1
 
       - name: Derle ve paketle
         run: make package FINALPACKAGE=1
